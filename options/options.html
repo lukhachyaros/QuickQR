@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cài đặt - QuickQR Bank</title>
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="page-header">
+      <h1>⚙️ Cài đặt QuickQR Bank</h1>
+      <p>Quản lý tài khoản ngân hàng và cấu hình tạo mã VietQR (đồng bộ qua Chrome Sync).</p>
+    </header>
+
+    <!-- Form thêm / sửa tài khoản -->
+    <section class="card">
+      <h2 id="formTitle">Thêm tài khoản ngân hàng</h2>
+      <form id="accountForm" novalidate>
+        <input type="hidden" id="editingAccountId" value="" />
+
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="bankSelect">Ngân hàng *</label>
+            <select id="bankSelect" required></select>
+          </div>
+          <div class="form-group">
+            <label for="accountNoInput">Số tài khoản *</label>
+            <input
+              id="accountNoInput"
+              type="text"
+              inputmode="numeric"
+              placeholder="Chỉ nhập chữ số, VD: 0123456789"
+              required
+            />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="accountNameInput">Tên chủ tài khoản *</label>
+            <input
+              id="accountNameInput"
+              type="text"
+              placeholder="VD: NGUYEN VAN A"
+              required
+            />
+          </div>
+          <div class="form-group">
+            <label for="labelInput">Nhãn gợi nhớ (tùy chọn)</label>
+            <input
+              id="labelInput"
+              type="text"
+              placeholder="VD: Cá nhân, Công việc"
+            />
+          </div>
+        </div>
+
+        <div id="formError" class="error-text hidden"></div>
+
+        <div class="form-actions">
+          <button type="submit" id="saveAccountBtn" class="btn btn-primary">💾 Lưu tài khoản</button>
+          <button type="button" id="cancelEditBtn" class="btn btn-secondary hidden">Hủy sửa</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Danh sách tài khoản đã lưu -->
+    <section class="card">
+      <h2>Danh sách tài khoản (<span id="accountCount">0</span>)</h2>
+      <div id="accountList" class="account-list"></div>
+    </section>
+
+    <!-- Cài đặt chung -->
+    <section class="card">
+      <h2>Cài đặt chung</h2>
+      <div class="grid-2">
+        <div class="form-group">
+          <label for="defaultContentInput">Nội dung chuyển khoản mặc định</label>
+          <input
+            id="defaultContentInput"
+            type="text"
+            maxlength="50"
+            placeholder="VD: Chuyen khoan"
+          />
+        </div>
+        <div class="form-group">
+          <label for="templateSelect">Mẫu hiển thị QR (VietQR Template)</label>
+          <select id="templateSelect">
+            <option value="compact2">compact2 (Đầy đủ logo + thông tin)</option>
+            <option value="compact">compact (Gọn nhẹ)</option>
+            <option value="qr_only">qr_only (Chỉ mã QR)</option>
+            <option value="print">print (Khổ in)</option>
+          </select>
+          <div class="template-preview-box">
+            <div class="preview-label">Xem trước mẫu QR:</div>
+            <img id="templatePreviewImg" class="template-preview-img" alt="Xem trước mẫu VietQR" />
+          </div>
+        </div>
+      </div>
+      <button type="button" id="saveGeneralBtn" class="btn btn-primary">Lưu cài đặt chung</button>
+    </section>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite">Đã lưu!</div>
+
+  <script src="../shared/banks.js"></script>
+  <script src="../shared/utils.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

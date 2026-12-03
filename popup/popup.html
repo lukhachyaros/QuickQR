@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuickQR Bank</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <h1>QuickQR Bank</h1>
+      </div>
+      <button id="openSettingsBtn" class="icon-btn" title="Cài đặt tài khoản">⚙️</button>
+    </header>
+
+    <!-- Trạng thái chưa cấu hình tài khoản -->
+    <section id="emptyState" class="empty-state hidden">
+      <div class="empty-icon">🏦</div>
+      <h2>Chưa có tài khoản ngân hàng</h2>
+      <p>Hãy thêm ít nhất một tài khoản để tạo mã QR chuyển khoản nhanh.</p>
+      <button id="goToSettingsBtn" class="btn btn-primary">Mở Cài đặt</button>
+    </section>
+
+    <!-- Giao diện chính khi đã có tài khoản -->
+    <main id="mainContent" class="hidden">
+      <nav class="tabs" role="tablist">
+        <button class="tab-btn active" data-tab="singleTab" role="tab" aria-selected="true">Tạo QR</button>
+        <button class="tab-btn" data-tab="splitTab" role="tab" aria-selected="false">Chia tiền</button>
+      </nav>
+
+      <!-- Tab 1: Tạo QR nhanh -->
+      <section id="singleTab" class="tab-panel active">
+        <div class="form-group">
+          <label for="accountSelect">Tài khoản nhận</label>
+          <select id="accountSelect"></select>
+        </div>
+
+        <div class="form-group">
+          <label for="amountInput">Số tiền (VNĐ - tùy chọn)</label>
+          <input
+            id="amountInput"
+            type="text"
+            inputmode="numeric"
+            placeholder="Bỏ trống nếu người gửi tự nhập"
+            autocomplete="off"
+          />
+          <div class="quick-amounts">
+            <button type="button" class="chip" data-amount="50000">50k</button>
+            <button type="button" class="chip" data-amount="100000">100k</button>
+            <button type="button" class="chip" data-amount="200000">200k</button>
+            <button type="button" class="chip" data-amount="500000">500k</button>
+            <button type="button" class="chip chip-clear" data-amount="0">Xóa</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="contentInput">Nội dung chuyển khoản (tối đa 50 ký tự)</label>
+          <input
+            id="contentInput"
+            type="text"
+            maxlength="50"
+            placeholder="VD: Tien com trua"
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="qr-card">
+          <div id="qrLoading" class="qr-status hidden">Đang tạo mã QR...</div>
+          <div id="qrError" class="qr-status qr-error hidden">
+            Không thể tải mã QR. Kiểm tra kết nối mạng hoặc thông tin tài khoản.
+          </div>
+          <img id="qrImage" class="qr-image hidden" alt="Mã QR chuyển khoản" />
+
+          <div class="qr-info" id="qrInfo">
+            <div class="info-bank" id="infoBank">-</div>
+            <div class="info-stk" id="infoStk">-</div>
+            <div class="info-name" id="infoName">-</div>
+            <div class="info-amount" id="infoAmount"></div>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button id="copyQrBtn" class="btn btn-primary" type="button">📋 Copy ảnh QR</button>
+          <div class="sub-actions">
+            <button id="downloadQrBtn" class="btn btn-secondary" type="button">⬇️ Tải ảnh</button>
+            <button id="copyTextBtn" class="btn btn-secondary" type="button">📄 Copy thông tin</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 2: Chia tiền nhanh -->
+      <section id="splitTab" class="tab-panel">
+        <div class="form-row">
+          <div class="form-group flex-2">
+            <label for="splitTotalInput">Tổng tiền (VNĐ)</label>
+            <input id="splitTotalInput" type="text" inputmode="numeric" placeholder="VD: 100.000" autocomplete="off" />
+          </div>
+          <div class="form-group flex-1">
+            <label for="splitPeopleInput">Số người</label>
+            <input id="splitPeopleInput" type="number" min="2" max="30" value="2" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="splitContentInput">Nội dung chung (tùy chọn)</label>
+          <input id="splitContentInput" type="text" maxlength="35" placeholder="VD: tien com" autocomplete="off" />
+        </div>
+
+        <div class="checkbox-group">
+          <label class="checkbox-item">
+            <input id="roundUpCheckbox" type="checkbox" />
+            <span>Làm tròn lên 1.000đ</span>
+          </label>
+          <label class="checkbox-item">
+            <input id="paidByMeCheckbox" type="checkbox" checked />
+            <span>Mình trả trước (chỉ tạo QR cho người khác)</span>
+          </label>
+        </div>
+
+        <div id="splitSummary" class="split-summary hidden"></div>
+
+        <button id="generateSplitBtn" class="btn btn-primary" type="button">
+          ⚡ Tạo QR cho mỗi người
+        </button>
+
+        <div id="splitQrList" class="split-qr-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite">Đã copy!</div>
+
+  <script src="../shared/banks.js"></script>
+  <script src="../shared/utils.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
