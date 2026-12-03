@@ -44,14 +44,14 @@ body {
 }
 
 .app {
-  padding: 14px;
+  padding: 12px;
 }
 
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .brand {
@@ -120,11 +120,11 @@ body {
 .tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  gap: 4px;
   background: var(--surface-alt);
-  padding: 4px;
+  padding: 3px;
   border-radius: 10px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .tab-btn {
@@ -132,10 +132,10 @@ body {
   background: transparent;
   color: var(--text-muted);
   font-weight: 600;
-  padding: 7px 10px;
+  padding: 6px 10px;
   border-radius: 8px;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .tab-btn.active {
@@ -153,7 +153,7 @@ body {
 }
 
 .form-group {
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .form-row {
@@ -181,8 +181,8 @@ input[type="text"],
 input[type="number"],
 select {
   width: 100%;
-  padding: 8px 10px;
-  border-radius: 9px;
+  padding: 7px 10px;
+  border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
@@ -225,21 +225,21 @@ select:focus {
 .qr-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 12px;
+  border-radius: 12px;
+  padding: 10px;
   text-align: center;
-  margin: 10px 0;
+  margin: 8px 0;
   box-shadow: var(--shadow);
 }
 
 .qr-image {
-  width: 210px;
-  height: 210px;
+  width: 176px;
+  height: 176px;
   object-fit: contain;
-  border-radius: 10px;
+  border-radius: 8px;
   background: #ffffff;
   padding: 4px;
-  margin: 0 auto 8px;
+  margin: 0 auto 6px;
   display: block;
 }
 
@@ -285,21 +285,21 @@ select:focus {
 .actions {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .sub-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 6px;
 }
 
 .btn {
   width: 100%;
   border: none;
-  border-radius: 10px;
-  padding: 9px 12px;
-  font-size: 13px;
+  border-radius: 9px;
+  padding: 8px 10px;
+  font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
   transition: opacity 0.15s ease, background 0.15s ease;
