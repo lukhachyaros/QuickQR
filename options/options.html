@@ -10,7 +10,7 @@
   <div class="container">
     <header class="page-header">
       <h1>⚙️ Cài đặt QuickQR Bank</h1>
-      <p>Quản lý tài khoản ngân hàng và cấu hình tạo mã VietQR (đồng bộ qua Chrome Sync).</p>
+      <p>Chỉ cần chọn ngân hàng và nhập số tài khoản — hệ thống sẽ tự động tra cứu tên chủ tài khoản.</p>
     </header>
 
     <!-- Form thêm / sửa tài khoản -->
@@ -21,8 +21,8 @@
 
         <div class="grid-2">
           <div class="form-group">
-            <label for="bankSelect">Ngân hàng *</label>
-            <select id="bankSelect" required></select>
+            <label>Ngân hàng *</label>
+            <div id="bankPickerContainer"></div>
           </div>
           <div class="form-group">
             <label for="accountNoInput">Số tài khoản *</label>
@@ -30,7 +30,8 @@
               id="accountNoInput"
               type="text"
               inputmode="numeric"
-              placeholder="Chỉ nhập chữ số, VD: 0123456789"
+              placeholder="Nhập số tài khoản (6–19 chữ số)"
+              autocomplete="off"
               required
             />
           </div>
@@ -38,14 +39,45 @@
 
         <div class="grid-2">
           <div class="form-group">
-            <label for="accountNameInput">Tên chủ tài khoản *</label>
-            <input
-              id="accountNameInput"
-              type="text"
-              placeholder="VD: NGUYEN VAN A"
-              required
-            />
+            <div class="label-row">
+              <label>Tên chủ tài khoản (Tự động)</label>
+              <span id="optionsLookupBadge" class="lookup-badge hidden"></span>
+            </div>
+
+            <div class="lookup-box">
+              <div id="optionsLookupStatusText" class="lookup-result-value is-idle">
+                Nhập số tài khoản (từ 6 chữ số) để tự động tra cứu
+              </div>
+              <div class="lookup-inline-btns">
+                <button
+                  type="button"
+                  id="optionsCopyOwnerBtn"
+                  class="btn btn-secondary btn-xs hidden"
+                  title="Copy tên chủ tài khoản"
+                >
+                  📋 Copy
+                </button>
+                <button
+                  type="button"
+                  id="toggleManualNameBtn"
+                  class="btn btn-secondary btn-xs hidden"
+                  title="Nhập tên chủ tài khoản thủ công"
+                >
+                  ✏️ Sửa tay
+                </button>
+              </div>
+            </div>
+
+            <div id="manualNameWrap" class="manual-name-wrap hidden">
+              <input
+                id="manualAccountNameInput"
+                type="text"
+                placeholder="Nhập tên chủ tài khoản (tự viết hoa không dấu)"
+                autocomplete="off"
+              />
+            </div>
           </div>
+
           <div class="form-group">
             <label for="labelInput">Nhãn gợi nhớ (tùy chọn)</label>
             <input
@@ -99,6 +131,84 @@
         </div>
       </div>
       <button type="button" id="saveGeneralBtn" class="btn btn-primary">Lưu cài đặt chung</button>
+    </section>
+
+    <!-- Cấu hình nguồn API Tra cứu STK nâng cao -->
+    <section class="card">
+      <details class="api-details">
+        <summary class="api-summary">
+          <span>🔌 Cấu hình API Tra cứu STK (Nâng cao / Tùy chọn)</span>
+          <span class="badge badge-subtle">Mặc định: Đã bật sẵn Starter Provider</span>
+        </summary>
+        <div class="api-details-body">
+          <p class="api-hint">
+            Extension đã tích hợp sẵn nguồn tra cứu mặc định (Casso PayKit Starter) để chạy ngay lập tức.
+            Nếu bạn muốn dùng hạn mức riêng ổn định lâu dài, hãy điền một trong các nguồn bên dưới (hệ thống tự động ưu tiên theo thứ tự và fallback khi lỗi):
+          </p>
+
+          <div class="provider-group">
+            <h3>1. Casso Open Platform (open.casso.vn)</h3>
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="cassoAppIdInput">App ID</label>
+                <input id="cassoAppIdInput" type="text" placeholder="Bỏ trống để dùng Starter Key mặc định" autocomplete="off" />
+              </div>
+              <div class="form-group">
+                <label for="cassoAppSecretInput">App Secret</label>
+                <input id="cassoAppSecretInput" type="password" placeholder="sec_..." autocomplete="off" />
+              </div>
+            </div>
+          </div>
+
+          <div class="provider-group">
+            <h3>2. VietQR Lookup API (my.vietqr.io)</h3>
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="vietqrClientIdInput">x-client-id</label>
+                <input id="vietqrClientIdInput" type="text" placeholder="Client ID từ my.vietqr.io" autocomplete="off" />
+              </div>
+              <div class="form-group">
+                <label for="vietqrApiKeyInput">x-api-key</label>
+                <input id="vietqrApiKeyInput" type="password" placeholder="API Key từ my.vietqr.io" autocomplete="off" />
+              </div>
+            </div>
+          </div>
+
+          <div class="provider-group">
+            <h3>3. BankLookup API (banklookup.net)</h3>
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="bankLookupKeyInput">x-api-key</label>
+                <input id="bankLookupKeyInput" type="text" placeholder="API Key từ banklookup.net" autocomplete="off" />
+              </div>
+              <div class="form-group">
+                <label for="bankLookupSecretInput">x-api-secret</label>
+                <input id="bankLookupSecretInput" type="password" placeholder="API Secret từ banklookup.net" autocomplete="off" />
+              </div>
+            </div>
+          </div>
+
+          <div class="provider-group">
+            <h3>4. Custom Proxy Endpoint (Tùy chỉnh)</h3>
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="customProxyUrlInput">Endpoint POST URL</label>
+                <input id="customProxyUrlInput" type="url" placeholder="https://your-domain.com/api/lookup" autocomplete="off" />
+              </div>
+              <div class="form-group">
+                <label for="customProxyTokenInput">Bearer Token (Tùy chọn)</label>
+                <input id="customProxyTokenInput" type="password" placeholder="Token xác thực nếu có" autocomplete="off" />
+              </div>
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button type="button" id="saveApiConfigBtn" class="btn btn-primary">💾 Lưu cấu hình API</button>
+            <button type="button" id="testApiLookupBtn" class="btn btn-secondary">🧪 Kiểm tra tra cứu thử</button>
+          </div>
+          <div id="apiTestResult" class="api-test-result hidden"></div>
+        </div>
+      </details>
     </section>
   </div>
 

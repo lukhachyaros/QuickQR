@@ -1,12 +1,26 @@
 /**
- * Các hàm tiện ích dùng chung cho Popup và Options.
+ * Các hàm tiện ích dùng chung cho Popup và Options:
+ * - Định dạng tiền tệ, bỏ dấu tiếng Việt, tạo URL VietQR, vẽ Canvas PNG
+ * - Giao tiếp Background Service Worker để tự động tra cứu tên chủ tài khoản ngân hàng
  */
+
+const UNAVAILABLE_ACCOUNT_TEXT = "Không khả dụng";
 
 const DEFAULT_SETTINGS = {
   accounts: [],
   defaultAccountId: "",
   defaultContent: "",
-  qrTemplate: "compact2"
+  qrTemplate: "compact2",
+  lookupConfig: {
+    cassoAppId: "",
+    cassoAppSecret: "",
+    vietqrClientId: "",
+    vietqrApiKey: "",
+    bankLookupApiKey: "",
+    bankLookupApiSecret: "",
+    customProxyUrl: "",
+    customProxyToken: ""
+  }
 };
 
 /**
@@ -27,6 +41,24 @@ function sanitizeTransferContent(str, maxLength = 50) {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, maxLength);
+}
+
+/**
+ * Chuẩn hóa tên chủ tài khoản thành chữ IN HOA không dấu.
+ * @param {string} str
+ * @returns {string}
+ */
+function sanitizeAccountName(str) {
+  if (!str || str === UNAVAILABLE_ACCOUNT_TEXT) return "";
+  return str
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .replace(/[^a-zA-Z0-9\s\-&./()]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toUpperCase();
 }
 
 /**
@@ -52,14 +84,6 @@ function parseVND(value) {
 
 /**
  * Tạo URL ảnh VietQR từ thông tin tài khoản và giao dịch.
- * @param {object} params
- * @param {string} params.bankId
- * @param {string} params.accountNo
- * @param {string} [params.accountName]
- * @param {number} [params.amount]
- * @param {string} [params.content]
- * @param {string} [params.template]
- * @returns {string}
  */
 function buildVietQRUrl({
   bankId,
@@ -80,8 +104,9 @@ function buildVietQRUrl({
   if (cleanContent) {
     query.set("addInfo", cleanContent);
   }
-  if (accountName) {
-    query.set("accountName", accountName.trim());
+  const validName = sanitizeAccountName(accountName);
+  if (validName) {
+    query.set("accountName", validName);
   }
 
   const qs = query.toString();
@@ -91,14 +116,6 @@ function buildVietQRUrl({
 /**
  * Vẽ thẻ QR đẹp bằng Canvas (nền trắng, bo góc, gồm QR + tên ngân hàng + STK + chủ TK + số tiền + nội dung).
  * Trả về PNG Blob để copy vào clipboard hoặc tải xuống.
- * @param {object} data
- * @param {string} data.qrUrl
- * @param {string} data.bankName
- * @param {string} data.accountNo
- * @param {string} data.accountName
- * @param {number} [data.amount]
- * @param {string} [data.content]
- * @returns {Promise<Blob>}
  */
 async function renderQRCardToBlob({
   qrUrl,
@@ -108,7 +125,6 @@ async function renderQRCardToBlob({
   amount = 0,
   content = ""
 }) {
-  // Fetch ảnh QR dạng blob (extension đã có host_permissions cho img.vietqr.io)
   const response = await fetch(qrUrl);
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
@@ -130,12 +146,12 @@ async function renderQRCardToBlob({
   const qrDrawWidth = maxQrWidth;
   const qrDrawHeight = Math.round(maxQrWidth * aspect);
 
-  // Chuẩn bị các dòng thông tin hiển thị bên dưới mã QR
   const cleanContent = sanitizeTransferContent(content, 50);
+  const validOwnerName = sanitizeAccountName(accountName);
   const lines = [
     { label: bankName, style: "bold-title" },
     { label: `STK: ${accountNo}`, style: "bold-stk" },
-    { label: accountName ? accountName.toUpperCase() : "", style: "normal" }
+    { label: validOwnerName, style: "normal" }
   ];
   if (amount > 0) {
     lines.push({ label: `Số tiền: ${formatVND(amount)} đ`, style: "amount" });
@@ -153,22 +169,18 @@ async function renderQRCardToBlob({
   canvas.height = height;
   const ctx = canvas.getContext("2d");
 
-  // Nền ngoài trong suốt, vẽ khung trắng bo góc ở giữa
   ctx.clearRect(0, 0, width, height);
   drawRoundedRect(ctx, 0, 0, width, height, 24, "#ffffff");
 
-  // Viền nhẹ giúp ảnh nổi bật khi dán vào nền trắng
   ctx.strokeStyle = "#e2e8f0";
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Vẽ ảnh QR căn giữa giữ đúng tỷ lệ
   const qrX = (width - qrDrawWidth) / 2;
   const qrY = padding;
   ctx.drawImage(qrImg, qrX, qrY, qrDrawWidth, qrDrawHeight);
   URL.revokeObjectURL(objectUrl);
 
-  // Đường kẻ phân cách nhẹ
   ctx.beginPath();
   ctx.moveTo(padding, qrY + qrDrawHeight + 12);
   ctx.lineTo(width - padding, qrY + qrDrawHeight + 12);
@@ -176,7 +188,6 @@ async function renderQRCardToBlob({
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  // Vẽ thông tin tài khoản
   ctx.textAlign = "center";
   let currentY = qrY + qrDrawHeight + 42;
 
@@ -210,9 +221,6 @@ async function renderQRCardToBlob({
   });
 }
 
-/**
- * Vẽ hình chữ nhật bo góc trên Canvas.
- */
 function drawRoundedRect(ctx, x, y, width, height, radius, fillStyle) {
   ctx.beginPath();
   ctx.moveTo(x + radius, y);
@@ -229,11 +237,6 @@ function drawRoundedRect(ctx, x, y, width, height, radius, fillStyle) {
   ctx.fill();
 }
 
-/**
- * Copy PNG Blob vào clipboard; nếu bị chặn thì trả về false để caller xử lý fallback.
- * @param {Blob} pngBlob
- * @returns {Promise<boolean>}
- */
 async function copyImageBlobToClipboard(pngBlob) {
   try {
     if (!navigator.clipboard || typeof ClipboardItem === "undefined") {
@@ -249,11 +252,6 @@ async function copyImageBlobToClipboard(pngBlob) {
   }
 }
 
-/**
- * Copy văn bản vào clipboard (có fallback execCommand cho môi trường hạn chế).
- * @param {string} text
- * @returns {Promise<boolean>}
- */
 async function copyTextToClipboard(text) {
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -264,7 +262,6 @@ async function copyTextToClipboard(text) {
     console.warn("navigator.clipboard.writeText failed:", err);
   }
 
-  // Fallback bằng textarea ẩn
   const textarea = document.createElement("textarea");
   textarea.value = text;
   textarea.style.position = "fixed";
@@ -274,21 +271,13 @@ async function copyTextToClipboard(text) {
   let ok = false;
   try {
     ok = document.execCommand("copy");
-  } catch (e) {
+  } catch (_e) {
     ok = false;
   }
   document.body.removeChild(textarea);
   return ok;
 }
 
-/**
- * Chia tiền đều cho N người, xử lý số dư (VD: 100.000 / 3 -> 33.400, 33.300, 33.300)
- * và tùy chọn làm tròn lên 1.000đ.
- * @param {number} totalAmount
- * @param {number} peopleCount
- * @param {boolean} roundUpToThousand
- * @returns {number[]} Mảng số tiền từng người
- */
 function calculateSplitAmounts(totalAmount, peopleCount, roundUpToThousand = false) {
   if (totalAmount <= 0 || peopleCount <= 0) return [];
 
@@ -297,7 +286,6 @@ function calculateSplitAmounts(totalAmount, peopleCount, roundUpToThousand = fal
     return Array.from({ length: peopleCount }, () => perPerson);
   }
 
-  // Chia theo đơn vị 100đ để số tiền đẹp và chính xác tổng
   const unit = 100;
   const totalUnits = Math.round(totalAmount / unit);
   const baseUnits = Math.floor(totalUnits / peopleCount);
@@ -309,10 +297,6 @@ function calculateSplitAmounts(totalAmount, peopleCount, roundUpToThousand = fal
   });
 }
 
-/**
- * Đọc cài đặt từ chrome.storage.sync.
- * @returns {Promise<typeof DEFAULT_SETTINGS>}
- */
 function loadSettings() {
   return new Promise((resolve) => {
     chrome.storage.sync.get(DEFAULT_SETTINGS, (items) => {
@@ -320,17 +304,16 @@ function loadSettings() {
         accounts: Array.isArray(items.accounts) ? items.accounts : [],
         defaultAccountId: items.defaultAccountId || "",
         defaultContent: items.defaultContent || "",
-        qrTemplate: items.qrTemplate || "compact2"
+        qrTemplate: items.qrTemplate || "compact2",
+        lookupConfig: {
+          ...DEFAULT_SETTINGS.lookupConfig,
+          ...(items.lookupConfig || {})
+        }
       });
     });
   });
 }
 
-/**
- * Lưu cài đặt vào chrome.storage.sync.
- * @param {Partial<typeof DEFAULT_SETTINGS>} data
- * @returns {Promise<void>}
- */
 function saveSettings(data) {
   return new Promise((resolve, reject) => {
     chrome.storage.sync.set(data, () => {
@@ -341,4 +324,260 @@ function saveSettings(data) {
       }
     });
   });
+}
+
+// ============================================================================
+// CLIENT GIAO TIẾP SERVICE WORKER ĐỂ TRA CỨU TÊN CHỦ TÀI KHOẢN NGÂN HÀNG
+// ============================================================================
+
+/**
+ * Gửi yêu cầu hủy request tra cứu đang chạy tại Service Worker cho scopeKey tương ứng.
+ * @param {string} scopeKey
+ */
+function abortAccountLookup(scopeKey = "default") {
+  try {
+    if (chrome?.runtime?.sendMessage) {
+      chrome.runtime.sendMessage({ type: "ABORT_LOOKUP", scopeKey }, () => {
+        void chrome.runtime.lastError;
+      });
+    }
+  } catch (_e) {
+    // Bỏ qua lỗi nếu worker chưa sẵn sàng
+  }
+}
+
+/**
+ * Gọi tra cứu tên tài khoản qua Background Service Worker.
+ * Không bao giờ ném lỗi uncaught; luôn trả về object an toàn.
+ */
+function requestAccountLookup({ scopeKey = "default", requestId, bin, bankCode = "", accountNumber }) {
+  return new Promise((resolve) => {
+    try {
+      if (!chrome?.runtime?.sendMessage) {
+        resolve({ ok: false, accountName: UNAVAILABLE_ACCOUNT_TEXT, requestId });
+        return;
+      }
+      chrome.runtime.sendMessage(
+        {
+          type: "LOOKUP_ACCOUNT_NAME",
+          scopeKey,
+          requestId,
+          bin,
+          bankCode,
+          accountNumber
+        },
+        (response) => {
+          if (chrome.runtime.lastError || !response) {
+            resolve({ ok: false, accountName: UNAVAILABLE_ACCOUNT_TEXT, requestId });
+            return;
+          }
+          resolve(response);
+        }
+      );
+    } catch (_e) {
+      resolve({ ok: false, accountName: UNAVAILABLE_ACCOUNT_TEXT, requestId });
+    }
+  });
+}
+
+/**
+ * Bộ điều khiển tự động tra cứu tên chủ tài khoản gắn với ô nhập STK và dropdown ngân hàng:
+ * - Debounce 600ms khi gõ, hoặc kích hoạt ngay khi blur / nhấn Enter
+ * - Tự động hủy request cũ khi người dùng gõ tiếp hoặc đổi ngân hàng
+ * - Hiển thị Loading rõ ràng, trả về Tên chủ TK viết hoa không dấu hoặc "Không khả dụng"
+ */
+function bindAccountLookupController({
+  scopeKey,
+  getSelectedBank,
+  accountInput,
+  statusTextEl,
+  statusBadgeEl,
+  copyNameBtn,
+  onResult,
+  debounceMs = 600
+}) {
+  let debounceTimer = null;
+  let seq = 0;
+  let lastCompletedSignature = "";
+  let currentStatus = "idle";
+  let currentAccountName = "";
+
+  function updateUI(status, text) {
+    currentStatus = status;
+    currentAccountName = status === "found" ? text : status === "unavailable" ? UNAVAILABLE_ACCOUNT_TEXT : "";
+
+    statusTextEl.className = "lookup-result-value";
+    if (status === "loading") {
+      statusTextEl.classList.add("is-loading");
+      statusTextEl.innerHTML = `<span class="lookup-spinner"></span><span>Đang kiểm tra tên chủ tài khoản...</span>`;
+    } else if (status === "found") {
+      statusTextEl.classList.add("is-found");
+      statusTextEl.textContent = text;
+    } else if (status === "unavailable") {
+      statusTextEl.classList.add("is-unavailable");
+      statusTextEl.textContent = UNAVAILABLE_ACCOUNT_TEXT;
+    } else {
+      statusTextEl.classList.add("is-idle");
+      statusTextEl.textContent = text || "Nhập số tài khoản (từ 6 chữ số) để tự động tra cứu";
+    }
+
+    if (statusBadgeEl) {
+      statusBadgeEl.className = "lookup-badge";
+      if (status === "found") {
+        statusBadgeEl.textContent = "Đã xác thực";
+        statusBadgeEl.classList.add("badge-ok");
+      } else if (status === "unavailable") {
+        statusBadgeEl.textContent = "Không khả dụng";
+        statusBadgeEl.classList.add("badge-warn");
+      } else if (status === "loading") {
+        statusBadgeEl.textContent = "Đang tra cứu";
+        statusBadgeEl.classList.add("badge-loading");
+      } else {
+        statusBadgeEl.textContent = "";
+        statusBadgeEl.classList.add("hidden");
+      }
+    }
+
+    if (copyNameBtn) {
+      if (status === "found" && text) {
+        copyNameBtn.classList.remove("hidden");
+      } else {
+        copyNameBtn.classList.add("hidden");
+      }
+    }
+
+    if (typeof onResult === "function") {
+      onResult({
+        status,
+        accountName: status === "found" ? text : status === "unavailable" ? UNAVAILABLE_ACCOUNT_TEXT : ""
+      });
+    }
+  }
+
+  async function executeLookup(force = false) {
+    clearTimeout(debounceTimer);
+    const bank = getSelectedBank();
+    const accountNumber = accountInput.value.replace(/\D/g, "");
+
+    if (!bank || !bank.bin || accountNumber.length < 6) {
+      lastCompletedSignature = "";
+      abortAccountLookup(scopeKey);
+      updateUI("idle");
+      return { status: "idle", accountName: "" };
+    }
+
+    const signature = `${bank.bin}:${accountNumber}`;
+    if (!force && signature === lastCompletedSignature && (currentStatus === "found" || currentStatus === "unavailable")) {
+      return { status: currentStatus, accountName: currentAccountName };
+    }
+
+    const requestId = ++seq;
+    updateUI("loading");
+
+    const res = await requestAccountLookup({
+      scopeKey,
+      requestId,
+      bin: bank.bin,
+      bankCode: bank.code || bank.id || "",
+      accountNumber
+    });
+
+    // Bỏ qua kết quả cũ nếu người dùng đã gõ tiếp hoặc đổi ngân hàng
+    if (requestId !== seq || res?.aborted) {
+      return { status: "aborted", accountName: "" };
+    }
+
+    lastCompletedSignature = signature;
+
+    if (res?.ok && res.accountName && res.accountName !== UNAVAILABLE_ACCOUNT_TEXT) {
+      updateUI("found", res.accountName);
+      return { status: "found", accountName: res.accountName };
+    } else {
+      updateUI("unavailable", UNAVAILABLE_ACCOUNT_TEXT);
+      return { status: "unavailable", accountName: UNAVAILABLE_ACCOUNT_TEXT };
+    }
+  }
+
+  function scheduleLookup() {
+    clearTimeout(debounceTimer);
+    const bank = getSelectedBank();
+    const digits = accountInput.value.replace(/\D/g, "").slice(0, 19);
+    if (accountInput.value !== digits) {
+      accountInput.value = digits;
+    }
+
+    // Hủy ngay request cũ nếu đang bay trên mạng
+    seq++;
+    lastCompletedSignature = "";
+    abortAccountLookup(scopeKey);
+
+    if (!bank || digits.length < 6) {
+      updateUI("idle");
+      return;
+    }
+
+    updateUI("loading");
+    debounceTimer = setTimeout(() => {
+      executeLookup(true);
+    }, debounceMs);
+  }
+
+  accountInput.addEventListener("input", scheduleLookup);
+
+  accountInput.addEventListener("blur", () => {
+    const digits = accountInput.value.replace(/\D/g, "");
+    if (digits.length >= 6 && currentStatus !== "found" && currentStatus !== "unavailable") {
+      executeLookup(true);
+    }
+  });
+
+  accountInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      const digits = accountInput.value.replace(/\D/g, "");
+      if (digits.length >= 6) {
+        e.preventDefault();
+        executeLookup(true);
+      }
+    }
+  });
+
+  return {
+    onBankChanged: () => {
+      lastCompletedSignature = "";
+      const digits = accountInput.value.replace(/\D/g, "");
+      if (digits.length >= 6) {
+        executeLookup(true);
+      } else {
+        abortAccountLookup(scopeKey);
+        updateUI("idle");
+      }
+    },
+    triggerImmediate: () => executeLookup(true),
+    setPresetResult: (name) => {
+      clearTimeout(debounceTimer);
+      seq++;
+      abortAccountLookup(scopeKey);
+      const clean = sanitizeAccountName(name);
+      if (clean) {
+        const bank = getSelectedBank();
+        const digits = accountInput.value.replace(/\D/g, "");
+        lastCompletedSignature = bank && digits ? `${bank.bin}:${digits}` : "";
+        updateUI("found", clean);
+      } else {
+        lastCompletedSignature = "";
+        updateUI("idle");
+      }
+    },
+    reset: () => {
+      clearTimeout(debounceTimer);
+      seq++;
+      lastCompletedSignature = "";
+      abortAccountLookup(scopeKey);
+      updateUI("idle");
+    },
+    getState: () => ({
+      status: currentStatus,
+      accountName: currentAccountName
+    })
+  };
 }

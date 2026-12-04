@@ -1,17 +1,19 @@
 /**
  * Logic xử lý chính cho Popup QuickQR Bank:
- * - Tab 1: Tạo QR nhanh với debounce 300ms, copy ảnh Canvas PNG, tải ảnh, copy text
- * - Tab 2: Chia tiền nhóm, xử lý số dư, làm tròn lên 1.000đ, tạo QR riêng từng người
+ * - Tab 1 (Tạo QR): Tạo QR tức thì với debounce 300ms, copy ảnh Canvas PNG, tải ảnh, copy text
+ * - Tab 2 (Tra cứu STK): Chọn ngân hàng (có tìm kiếm nhanh) + nhập STK -> tự động tra cứu Tên chủ TK
+ * - Tab 3 (Chia tiền): Chia tiền nhóm, xử lý số dư, làm tròn lên 1.000đ, tạo QR riêng từng người
  */
 
 document.addEventListener("DOMContentLoaded", async () => {
   const emptyState = document.getElementById("emptyState");
-  const mainContent = document.getElementById("mainContent");
+  const singleQrWorkspace = document.getElementById("singleQrWorkspace");
   const openSettingsBtn = document.getElementById("openSettingsBtn");
   const goToSettingsBtn = document.getElementById("goToSettingsBtn");
+  const goToLookupTabBtn = document.getElementById("goToLookupTabBtn");
   const toastEl = document.getElementById("toast");
 
-  // Phần tử Tab 1
+  // Phần tử Tab 1: Tạo QR
   const accountSelect = document.getElementById("accountSelect");
   const amountInput = document.getElementById("amountInput");
   const contentInput = document.getElementById("contentInput");
@@ -26,7 +28,16 @@ document.addEventListener("DOMContentLoaded", async () => {
   const downloadQrBtn = document.getElementById("downloadQrBtn");
   const copyTextBtn = document.getElementById("copyTextBtn");
 
-  // Phần tử Tab 2
+  // Phần tử Tab 2: Tra cứu STK
+  const lookupBankPickerEl = document.getElementById("lookupBankPicker");
+  const lookupAccountInput = document.getElementById("lookupAccountInput");
+  const lookupStatusText = document.getElementById("lookupStatusText");
+  const lookupBadge = document.getElementById("lookupBadge");
+  const copyOwnerNameBtn = document.getElementById("copyOwnerNameBtn");
+  const useForQrBtn = document.getElementById("useForQrBtn");
+  const quickSaveAccBtn = document.getElementById("quickSaveAccBtn");
+
+  // Phần tử Tab 3: Chia tiền
   const splitTotalInput = document.getElementById("splitTotalInput");
   const splitPeopleInput = document.getElementById("splitPeopleInput");
   const splitContentInput = document.getElementById("splitContentInput");
@@ -37,6 +48,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const splitQrList = document.getElementById("splitQrList");
 
   let settings = await loadSettings();
+  let tempLookupAccount = null; // Tài khoản tạm khi người dùng bấm "Tạo mã QR cho STK này"
   let debounceTimer = null;
   let toastTimer = null;
   let currentQrUrl = "";
@@ -54,48 +66,190 @@ document.addEventListener("DOMContentLoaded", async () => {
     }, 2000);
   }
 
-  // Chuyển tab
-  document.querySelectorAll(".tab-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-      document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
-      btn.classList.add("active");
-      document.getElementById(btn.dataset.tab).classList.add("active");
+  function activateTab(tabId) {
+    document.querySelectorAll(".tab-btn").forEach((b) => {
+      const active = b.dataset.tab === tabId;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-selected", String(active));
     });
-  });
-
-  if (!settings.accounts.length) {
-    emptyState.classList.remove("hidden");
-    return;
+    document.querySelectorAll(".tab-panel").forEach((p) => {
+      p.classList.toggle("active", p.id === tabId);
+    });
   }
 
-  mainContent.classList.remove("hidden");
-
-  // Nạp danh sách tài khoản vào dropdown
-  settings.accounts.forEach((acc) => {
-    const bank = getBankById(acc.bankId);
-    const bankLabel = bank ? bank.shortName : acc.bankId;
-    const option = document.createElement("option");
-    option.value = acc.id;
-    option.textContent = acc.label
-      ? `${acc.label} (${bankLabel} - ${acc.accountNo})`
-      : `${bankLabel} - ${acc.accountNo}`;
-    accountSelect.appendChild(option);
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => activateTab(btn.dataset.tab));
   });
 
-  // Khôi phục tài khoản & số tiền lần dùng gần nhất
+  goToLookupTabBtn.addEventListener("click", () => {
+    activateTab("lookupTab");
+    lookupAccountInput.focus();
+  });
+
+  // Đồng bộ danh sách ngân hàng đầy đủ từ VietQR API (cache 24h)
   const lastState = await new Promise((resolve) => {
-    chrome.storage.local.get({ lastAccountId: "", lastAmount: "" }, resolve);
+    chrome.storage.local.get(
+      { lastAccountId: "", lastAmount: "", lastLookupBank: "VCB" },
+      resolve
+    );
   });
 
-  const preferredAccId =
-    settings.accounts.some((a) => a.id === lastState.lastAccountId)
-      ? lastState.lastAccountId
-      : settings.accounts.some((a) => a.id === settings.defaultAccountId)
-      ? settings.defaultAccountId
-      : settings.accounts[0].id;
+  const lookupBankDropdown = createSearchableBankDropdown(lookupBankPickerEl, {
+    initialValue: lastState.lastLookupBank || "VCB",
+    onChange: (bank) => {
+      chrome.storage.local.set({ lastLookupBank: bank.code });
+      lookupController.onBankChanged();
+      syncLookupButtons();
+    }
+  });
 
-  accountSelect.value = preferredAccId;
+  initBanksList(false).then(() => {
+    lookupBankDropdown.refreshList();
+    populateAccountSelect();
+    if (getAllAvailableAccounts().length > 0) {
+      renderSingleQR();
+    }
+  });
+
+  function syncLookupButtons() {
+    const digits = lookupAccountInput.value.replace(/\D/g, "");
+    const state = lookupController.getState();
+    const validDigits = digits.length >= 6 && state.status !== "loading";
+    useForQrBtn.disabled = !validDigits;
+    quickSaveAccBtn.disabled = !validDigits;
+  }
+
+  const lookupController = bindAccountLookupController({
+    scopeKey: "popup-lookup",
+    getSelectedBank: () => lookupBankDropdown.getBank(),
+    accountInput: lookupAccountInput,
+    statusTextEl: lookupStatusText,
+    statusBadgeEl: lookupBadge,
+    copyNameBtn: copyOwnerNameBtn,
+    debounceMs: 600,
+    onResult: () => {
+      syncLookupButtons();
+    }
+  });
+
+  lookupAccountInput.addEventListener("input", syncLookupButtons);
+
+  copyOwnerNameBtn.addEventListener("click", async () => {
+    const { status, accountName } = lookupController.getState();
+    if (status === "found" && accountName) {
+      const ok = await copyTextToClipboard(accountName);
+      showToast(ok ? "Đã copy tên chủ TK!" : "Không thể copy!");
+    }
+  });
+
+  function getAllAvailableAccounts() {
+    const list = [...settings.accounts];
+    if (tempLookupAccount) {
+      list.unshift(tempLookupAccount);
+    }
+    return list;
+  }
+
+  function populateAccountSelect(selectedId) {
+    const allAccounts = getAllAvailableAccounts();
+    accountSelect.innerHTML = "";
+
+    if (!allAccounts.length) {
+      emptyState.classList.remove("hidden");
+      singleQrWorkspace.classList.add("hidden");
+      return;
+    }
+
+    emptyState.classList.add("hidden");
+    singleQrWorkspace.classList.remove("hidden");
+
+    allAccounts.forEach((acc) => {
+      const bank = getBankById(acc.bankId);
+      const bankLabel = bank ? bank.shortName : acc.bankId;
+      const option = document.createElement("option");
+      option.value = acc.id;
+      option.textContent = acc.label
+        ? `${acc.label} (${bankLabel} - ${acc.accountNo})`
+        : `${bankLabel} - ${acc.accountNo}`;
+      accountSelect.appendChild(option);
+    });
+
+    const targetId =
+      selectedId && allAccounts.some((a) => a.id === selectedId)
+        ? selectedId
+        : allAccounts.some((a) => a.id === lastState.lastAccountId)
+        ? lastState.lastAccountId
+        : allAccounts.some((a) => a.id === settings.defaultAccountId)
+        ? settings.defaultAccountId
+        : allAccounts[0].id;
+
+    accountSelect.value = targetId;
+  }
+
+  // Nút "Tạo mã QR cho STK này" từ Tab Tra cứu
+  useForQrBtn.addEventListener("click", () => {
+    const bank = lookupBankDropdown.getBank();
+    const accountNo = lookupAccountInput.value.replace(/\D/g, "");
+    if (!bank || accountNo.length < 6) return;
+
+    const { status, accountName } = lookupController.getState();
+    tempLookupAccount = {
+      id: "temp_lookup_acc",
+      bankId: bank.code,
+      bankBin: bank.bin,
+      accountNo,
+      accountName: status === "found" ? accountName : "",
+      label: "Tạm thời"
+    };
+
+    populateAccountSelect("temp_lookup_acc");
+    activateTab("singleTab");
+    renderSingleQR();
+  });
+
+  // Nút "Lưu vào tài khoản của tôi" ngay từ Tab Tra cứu
+  quickSaveAccBtn.addEventListener("click", async () => {
+    const bank = lookupBankDropdown.getBank();
+    const accountNo = lookupAccountInput.value.replace(/\D/g, "");
+    if (!bank || accountNo.length < 6) return;
+
+    const { status, accountName } = lookupController.getState();
+    const resolvedName = status === "found" ? accountName : "";
+
+    const existing = settings.accounts.find(
+      (a) => (a.bankId === bank.code || a.bankBin === bank.bin) && a.accountNo === accountNo
+    );
+
+    let savedId = "";
+    if (existing) {
+      existing.accountName = resolvedName || existing.accountName;
+      savedId = existing.id;
+    } else {
+      const newAcc = {
+        id: `acc_${Date.now()}`,
+        bankId: bank.code,
+        bankBin: bank.bin,
+        accountNo,
+        accountName: resolvedName,
+        label: ""
+      };
+      settings.accounts.push(newAcc);
+      if (!settings.defaultAccountId) {
+        settings.defaultAccountId = newAcc.id;
+      }
+      savedId = newAcc.id;
+    }
+
+    tempLookupAccount = null;
+    await saveSettings({
+      accounts: settings.accounts,
+      defaultAccountId: settings.defaultAccountId
+    });
+
+    populateAccountSelect(savedId);
+    showToast("Đã lưu vào danh sách tài khoản!");
+  });
+
   if (lastState.lastAmount) {
     amountInput.value = formatVND(lastState.lastAmount);
   }
@@ -103,33 +257,43 @@ document.addEventListener("DOMContentLoaded", async () => {
     contentInput.value = settings.defaultContent;
   }
 
+  populateAccountSelect();
+
+  // Nếu chưa có tài khoản nào được lưu, mở sẵn tab Tra cứu STK để dùng ngay
+  if (!settings.accounts.length) {
+    activateTab("lookupTab");
+  }
+
   function getSelectedAccount() {
-    return settings.accounts.find((a) => a.id === accountSelect.value) || settings.accounts[0];
+    const all = getAllAvailableAccounts();
+    return all.find((a) => a.id === accountSelect.value) || all[0] || null;
   }
 
   function saveLastUsed() {
-    chrome.storage.local.set({
-      lastAccountId: accountSelect.value,
-      lastAmount: parseVND(amountInput.value) || ""
-    });
+    if (accountSelect.value && accountSelect.value !== "temp_lookup_acc") {
+      chrome.storage.local.set({
+        lastAccountId: accountSelect.value,
+        lastAmount: parseVND(amountInput.value) || ""
+      });
+    }
   }
 
   function renderSingleQR() {
     const acc = getSelectedAccount();
     if (!acc) return;
 
-    const bank = getBankById(acc.bankId);
+    const bank = getBankById(acc.bankId) || getBankById(acc.bankBin);
     const bankName = bank ? bank.shortName : acc.bankId;
     const amount = parseVND(amountInput.value);
     const content = contentInput.value;
 
     infoBank.textContent = bankName;
     infoStk.textContent = `STK: ${acc.accountNo}`;
-    infoName.textContent = acc.accountName;
+    infoName.textContent = sanitizeAccountName(acc.accountName) || UNAVAILABLE_ACCOUNT_TEXT;
     infoAmount.textContent = amount > 0 ? `${formatVND(amount)} đ` : "Người gửi tự nhập số tiền";
 
     currentQrUrl = buildVietQRUrl({
-      bankId: acc.bankId,
+      bankId: bank ? bank.code : acc.bankId,
       accountNo: acc.accountNo,
       accountName: acc.accountName,
       amount,
@@ -160,7 +324,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     debounceTimer = setTimeout(renderSingleQR, 300);
   }
 
-  // Sự kiện nhập liệu Tab 1
   accountSelect.addEventListener("change", renderSingleQR);
   contentInput.addEventListener("input", scheduleSingleQR);
 
@@ -178,11 +341,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   });
 
-  // Copy ảnh QR đẹp bằng Canvas
   copyQrBtn.addEventListener("click", async () => {
     const acc = getSelectedAccount();
     if (!acc || !currentQrUrl) return;
-    const bank = getBankById(acc.bankId);
+    const bank = getBankById(acc.bankId) || getBankById(acc.bankBin);
 
     copyQrBtn.disabled = true;
     copyQrBtn.textContent = "Đang xử lý...";
@@ -201,7 +363,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (copied) {
         showToast("Đã copy!");
       } else {
-        // Fallback nếu trình duyệt/chính sách chặn ClipboardItem ảnh
         await copyTextToClipboard(buildInfoText(acc, bank));
         showToast("Clipboard ảnh bị chặn, đã copy thông tin CK!");
       }
@@ -214,11 +375,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
-  // Tải ảnh QR PNG
   downloadQrBtn.addEventListener("click", async () => {
     const acc = getSelectedAccount();
     if (!acc || !currentQrUrl) return;
-    const bank = getBankById(acc.bankId);
+    const bank = getBankById(acc.bankId) || getBankById(acc.bankBin);
 
     try {
       const blob = await renderQRCardToBlob({
@@ -237,7 +397,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       a.click();
       URL.revokeObjectURL(url);
       showToast("Đã tải ảnh QR!");
-    } catch (err) {
+    } catch (_err) {
       showToast("Không thể tải ảnh QR!");
     }
   });
@@ -245,11 +405,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   function buildInfoText(acc, bank) {
     const amount = parseVND(amountInput.value);
     const cleanContent = sanitizeTransferContent(contentInput.value, 50);
+    const validOwner = sanitizeAccountName(acc.accountName);
     const lines = [
       `Ngân hàng: ${bank ? bank.shortName : acc.bankId}`,
-      `STK: ${acc.accountNo}`,
-      `Chủ TK: ${acc.accountName}`
+      `STK: ${acc.accountNo}`
     ];
+    if (validOwner) lines.push(`Chủ TK: ${validOwner}`);
     if (amount > 0) lines.push(`Số tiền: ${formatVND(amount)} đ`);
     if (cleanContent) lines.push(`Nội dung: ${cleanContent}`);
     return lines.join("\n");
@@ -258,12 +419,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   copyTextBtn.addEventListener("click", async () => {
     const acc = getSelectedAccount();
     if (!acc) return;
-    const bank = getBankById(acc.bankId);
+    const bank = getBankById(acc.bankId) || getBankById(acc.bankBin);
     const ok = await copyTextToClipboard(buildInfoText(acc, bank));
     showToast(ok ? "Đã copy thông tin!" : "Không thể copy!");
   });
 
-  // ================= TAB 2: CHIA TIỀN NHANH =================
+  // ================= TAB 3: CHIA TIỀN NHANH =================
   function updateSplitSummary() {
     const total = parseVND(splitTotalInput.value);
     const people = Math.max(2, parseInt(splitPeopleInput.value, 10) || 2);
@@ -300,14 +461,20 @@ document.addEventListener("DOMContentLoaded", async () => {
   paidByMeCheckbox.addEventListener("change", updateSplitSummary);
 
   generateSplitBtn.addEventListener("click", () => {
+    const acc = getSelectedAccount();
+    if (!acc) {
+      showToast("Hãy chọn hoặc tra cứu tài khoản nhận trước!");
+      activateTab("lookupTab");
+      return;
+    }
+
     const payers = updateSplitSummary();
     if (!payers.length) {
       showToast("Vui lòng nhập tổng tiền hợp lệ!");
       return;
     }
 
-    const acc = getSelectedAccount();
-    const bank = getBankById(acc.bankId);
+    const bank = getBankById(acc.bankId) || getBankById(acc.bankBin);
     const bankName = bank ? bank.shortName : acc.bankId;
     const baseNote = sanitizeTransferContent(splitContentInput.value || "chia tien", 35);
 
@@ -317,7 +484,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       const personLabel = `Nguoi ${idx + 1}`;
       const note = sanitizeTransferContent(`${personLabel} ${baseNote}`, 50);
       const qrUrl = buildVietQRUrl({
-        bankId: acc.bankId,
+        bankId: bank ? bank.code : acc.bankId,
         accountNo: acc.accountNo,
         accountName: acc.accountName,
         amount,
@@ -351,7 +518,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           });
           const ok = await copyImageBlobToClipboard(blob);
           showToast(ok ? `Đã copy QR Người ${idx + 1}!` : "Clipboard ảnh bị chặn!");
-        } catch (err) {
+        } catch (_err) {
           showToast("Lỗi tải QR!");
         } finally {
           copyBtn.disabled = false;
@@ -362,6 +529,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   });
 
-  // Khởi tạo QR lần đầu
-  renderSingleQR();
+  if (getSelectedAccount()) {
+    renderSingleQR();
+  }
 });

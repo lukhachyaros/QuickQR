@@ -1,15 +1,22 @@
 {
   "manifest_version": 3,
   "name": "QuickQR Bank",
-  "version": "1.0.0",
-  "description": "Tạo nhanh mã QR chuyển khoản ngân hàng Việt Nam (VietQR) và chia tiền nhóm chỉ trong vài giây.",
+  "version": "1.1.0",
+  "description": "Tạo nhanh mã QR chuyển khoản ngân hàng Việt Nam (VietQR), tự động tra cứu tên chủ tài khoản và chia tiền nhóm.",
   "permissions": [
     "storage",
     "clipboardWrite"
   ],
   "host_permissions": [
-    "https://img.vietqr.io/*"
+    "https://img.vietqr.io/*",
+    "https://cdn.vietqr.io/*",
+    "https://api.vietqr.io/*",
+    "https://openapi.casso.vn/*",
+    "https://api.banklookup.net/*"
   ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_popup": "popup/popup.html",
     "default_title": "QuickQR Bank (Alt+Q)",

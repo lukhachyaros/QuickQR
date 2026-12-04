@@ -97,14 +97,14 @@ body {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;
-  padding: 24px 16px;
+  padding: 20px 14px;
   text-align: center;
   box-shadow: var(--shadow);
 }
 
 .empty-icon {
-  font-size: 32px;
-  margin-bottom: 8px;
+  font-size: 30px;
+  margin-bottom: 6px;
 }
 
 .empty-state h2 {
@@ -114,12 +114,19 @@ body {
 
 .empty-state p {
   color: var(--text-muted);
-  margin-bottom: 14px;
+  margin-bottom: 12px;
+  font-size: 12.5px;
+}
+
+.empty-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 4px;
   background: var(--surface-alt);
   padding: 3px;
@@ -132,10 +139,10 @@ body {
   background: transparent;
   color: var(--text-muted);
   font-weight: 600;
-  padding: 6px 10px;
+  padding: 6px 6px;
   border-radius: 8px;
   cursor: pointer;
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .tab-btn.active {
@@ -193,6 +200,278 @@ select {
 input:focus,
 select:focus {
   border-color: var(--primary);
+}
+
+/* Searchable Bank Combobox */
+.bank-picker {
+  position: relative;
+}
+
+.bank-picker-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.bank-picker-trigger:focus,
+.bank-picker-trigger[aria-expanded="true"] {
+  border-color: var(--primary);
+  outline: none;
+}
+
+.bank-picker-selected {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.bank-trigger-label {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bank-bin-tag {
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--text-muted);
+  background: var(--surface-alt);
+  padding: 1px 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.bank-picker-chevron {
+  color: var(--text-muted);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.bank-logo-sm {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  background: #ffffff;
+  border-radius: 4px;
+  padding: 1px;
+  flex-shrink: 0;
+}
+
+.bank-logo-md {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  background: #ffffff;
+  border-radius: 6px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.bank-picker-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  z-index: 120;
+  overflow: hidden;
+}
+
+.bank-picker-search-wrap {
+  padding: 6px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-alt);
+}
+
+.bank-picker-search {
+  width: 100%;
+  padding: 6px 9px !important;
+  font-size: 12.5px !important;
+}
+
+.bank-picker-list {
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.bank-picker-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+}
+
+.bank-picker-option:last-child {
+  border-bottom: none;
+}
+
+.bank-picker-option:hover,
+.bank-picker-option.is-active {
+  background: var(--surface-alt);
+}
+
+.bank-picker-option.is-selected {
+  background: rgba(37, 99, 235, 0.1);
+}
+
+.bank-opt-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.bank-opt-top {
+  font-weight: 600;
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bank-opt-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bank-picker-empty {
+  padding: 14px 10px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* Kết quả tra cứu chủ tài khoản */
+.lookup-result-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 10px 12px;
+  margin: 10px 0;
+  box-shadow: var(--shadow);
+}
+
+.lookup-result-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.lookup-result-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.lookup-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.lookup-badge.badge-ok {
+  background: rgba(5, 150, 105, 0.14);
+  color: var(--success);
+}
+
+.lookup-badge.badge-warn {
+  background: rgba(220, 38, 38, 0.14);
+  color: var(--danger);
+}
+
+.lookup-badge.badge-loading {
+  background: rgba(37, 99, 235, 0.14);
+  color: var(--primary);
+}
+
+.lookup-result-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.lookup-result-value {
+  font-size: 14px;
+  font-weight: 700;
+  word-break: break-word;
+  flex: 1;
+}
+
+.lookup-result-value.is-idle {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.lookup-result-value.is-loading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.lookup-result-value.is-found {
+  color: var(--success);
+  letter-spacing: 0.01em;
+}
+
+.lookup-result-value.is-unavailable {
+  color: var(--danger);
+}
+
+.lookup-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--border);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.btn-copy-inline {
+  width: auto !important;
+  padding: 5px 9px !important;
+  font-size: 11.5px !important;
+  flex-shrink: 0;
+}
+
+.lookup-actions {
+  margin-top: 6px;
 }
 
 .quick-amounts {

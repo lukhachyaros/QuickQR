@@ -1,18 +1,25 @@
 /**
  * Logic trang Cài đặt (Options) cho QuickQR Bank:
- * - Thêm / sửa / xóa nhiều tài khoản ngân hàng
- * - Chọn tài khoản mặc định
- * - Lưu cấu hình nội dung mặc định và template QR vào chrome.storage.sync
+ * - Chọn ngân hàng (Searchable Combobox) + nhập STK -> tự động tra cứu Tên chủ tài khoản
+ * - Thêm / sửa / xóa nhiều tài khoản ngân hàng & chọn tài khoản mặc định
+ * - Cấu hình mẫu QR có xem trước và cấu hình nguồn API tra cứu nâng cao
  */
 
 document.addEventListener("DOMContentLoaded", async () => {
-  const bankSelect = document.getElementById("bankSelect");
+  const bankPickerContainer = document.getElementById("bankPickerContainer");
   const accountNoInput = document.getElementById("accountNoInput");
-  const accountNameInput = document.getElementById("accountNameInput");
+  const optionsLookupStatusText = document.getElementById("optionsLookupStatusText");
+  const optionsLookupBadge = document.getElementById("optionsLookupBadge");
+  const optionsCopyOwnerBtn = document.getElementById("optionsCopyOwnerBtn");
+  const toggleManualNameBtn = document.getElementById("toggleManualNameBtn");
+  const manualNameWrap = document.getElementById("manualNameWrap");
+  const manualAccountNameInput = document.getElementById("manualAccountNameInput");
+
   const labelInput = document.getElementById("labelInput");
   const editingAccountId = document.getElementById("editingAccountId");
   const formTitle = document.getElementById("formTitle");
   const formError = document.getElementById("formError");
+  const saveAccountBtn = document.getElementById("saveAccountBtn");
   const cancelEditBtn = document.getElementById("cancelEditBtn");
   const accountForm = document.getElementById("accountForm");
   const accountList = document.getElementById("accountList");
@@ -22,6 +29,20 @@ document.addEventListener("DOMContentLoaded", async () => {
   const templateSelect = document.getElementById("templateSelect");
   const templatePreviewImg = document.getElementById("templatePreviewImg");
   const saveGeneralBtn = document.getElementById("saveGeneralBtn");
+
+  // Phần tử cấu hình API tra cứu nâng cao
+  const cassoAppIdInput = document.getElementById("cassoAppIdInput");
+  const cassoAppSecretInput = document.getElementById("cassoAppSecretInput");
+  const vietqrClientIdInput = document.getElementById("vietqrClientIdInput");
+  const vietqrApiKeyInput = document.getElementById("vietqrApiKeyInput");
+  const bankLookupKeyInput = document.getElementById("bankLookupKeyInput");
+  const bankLookupSecretInput = document.getElementById("bankLookupSecretInput");
+  const customProxyUrlInput = document.getElementById("customProxyUrlInput");
+  const customProxyTokenInput = document.getElementById("customProxyTokenInput");
+  const saveApiConfigBtn = document.getElementById("saveApiConfigBtn");
+  const testApiLookupBtn = document.getElementById("testApiLookupBtn");
+  const apiTestResult = document.getElementById("apiTestResult");
+
   const toastEl = document.getElementById("toast");
 
   let settings = await loadSettings();
@@ -34,30 +55,75 @@ document.addEventListener("DOMContentLoaded", async () => {
     toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 2000);
   }
 
-  // Nạp danh sách ngân hàng vào dropdown
-  VIETQR_BANKS.forEach((bank) => {
-    const opt = document.createElement("option");
-    opt.value = bank.id;
-    opt.textContent = `${bank.shortName} (${bank.id}) - ${bank.fullName}`;
-    bankSelect.appendChild(opt);
+  // Khởi tạo Searchable Bank Dropdown
+  const bankDropdown = createSearchableBankDropdown(bankPickerContainer, {
+    initialValue: "VCB",
+    onChange: () => {
+      lookupController.onBankChanged();
+    }
   });
 
-  // Chỉ cho phép nhập số ở ô STK
-  accountNoInput.addEventListener("input", () => {
-    accountNoInput.value = accountNoInput.value.replace(/\D/g, "");
+  // Đồng bộ danh sách 76 ngân hàng từ VietQR API
+  initBanksList(false).then(() => {
+    bankDropdown.refreshList();
+    renderAccountList();
+    updateTemplatePreview();
   });
 
-  // Tự động bỏ dấu tiếng Việt và viết hoa toàn bộ tên chủ tài khoản khi gõ
-  accountNameInput.addEventListener("input", () => {
-    const start = accountNameInput.selectionStart;
-    accountNameInput.value = accountNameInput.value
+  // Bộ điều khiển tự động tra cứu tên chủ tài khoản khi nhập STK
+  const lookupController = bindAccountLookupController({
+    scopeKey: "options-lookup",
+    getSelectedBank: () => bankDropdown.getBank(),
+    accountInput: accountNoInput,
+    statusTextEl: optionsLookupStatusText,
+    statusBadgeEl: optionsLookupBadge,
+    copyNameBtn: optionsCopyOwnerBtn,
+    debounceMs: 600,
+    onResult: ({ status, accountName }) => {
+      if (status === "found") {
+        toggleManualNameBtn.classList.remove("hidden");
+        if (manualNameWrap.classList.contains("hidden")) {
+          manualAccountNameInput.value = accountName;
+        }
+      } else if (status === "unavailable") {
+        toggleManualNameBtn.classList.remove("hidden");
+      } else {
+        toggleManualNameBtn.classList.add("hidden");
+      }
+    }
+  });
+
+  optionsCopyOwnerBtn.addEventListener("click", async () => {
+    const { status, accountName } = lookupController.getState();
+    if (status === "found" && accountName) {
+      const ok = await copyTextToClipboard(accountName);
+      showToast(ok ? "Đã copy tên chủ tài khoản!" : "Không thể copy!");
+    }
+  });
+
+  toggleManualNameBtn.addEventListener("click", () => {
+    const willShow = manualNameWrap.classList.contains("hidden");
+    manualNameWrap.classList.toggle("hidden", !willShow);
+    if (willShow) {
+      const { status, accountName } = lookupController.getState();
+      if (status === "found" && !manualAccountNameInput.value) {
+        manualAccountNameInput.value = accountName;
+      }
+      manualAccountNameInput.focus();
+    }
+  });
+
+  // Tự động bỏ dấu tiếng Việt và viết hoa khi nhập tay tên chủ tài khoản
+  manualAccountNameInput.addEventListener("input", () => {
+    const start = manualAccountNameInput.selectionStart;
+    manualAccountNameInput.value = manualAccountNameInput.value
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .replace(/đ/g, "d")
       .replace(/Đ/g, "D")
       .toUpperCase();
     if (start !== null) {
-      accountNameInput.setSelectionRange(start, start);
+      manualAccountNameInput.setSelectionRange(start, start);
     }
   });
 
@@ -65,8 +131,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     editingAccountId.value = "";
     formTitle.textContent = "Thêm tài khoản ngân hàng";
     accountForm.reset();
+    manualAccountNameInput.value = "";
+    manualNameWrap.classList.add("hidden");
+    toggleManualNameBtn.classList.add("hidden");
     formError.classList.add("hidden");
     cancelEditBtn.classList.add("hidden");
+    lookupController.reset();
   }
 
   cancelEditBtn.addEventListener("click", resetForm);
@@ -76,31 +146,52 @@ document.addEventListener("DOMContentLoaded", async () => {
     accountList.innerHTML = "";
 
     if (!settings.accounts.length) {
-      accountList.innerHTML = `<p class="account-sub">Chưa có tài khoản nào. Hãy thêm tài khoản ở trên.</p>`;
+      accountList.innerHTML = `<p class="account-sub">Chưa có tài khoản nào. Hãy chọn ngân hàng và nhập số tài khoản ở trên.</p>`;
       return;
     }
 
     settings.accounts.forEach((acc) => {
-      const bank = getBankById(acc.bankId);
+      const bank = getBankById(acc.bankId) || getBankById(acc.bankBin);
       const bankName = bank ? bank.shortName : acc.bankId;
       const isDefault = acc.id === settings.defaultAccountId;
+      const displayOwner = sanitizeAccountName(acc.accountName) || UNAVAILABLE_ACCOUNT_TEXT;
 
       const item = document.createElement("div");
       item.className = "account-item";
-      item.innerHTML = `
-        <div class="account-meta">
-          <div class="account-title">
-            <span>${acc.label ? `${acc.label} • ` : ""}${bankName}</span>
-            ${isDefault ? `<span class="badge">Mặc định</span>` : ""}
-          </div>
-          <div class="account-sub">STK: <strong>${acc.accountNo}</strong> • ${acc.accountName}</div>
+
+      const leftDiv = document.createElement("div");
+      leftDiv.className = "account-left";
+
+      if (bank?.logo) {
+        const logoImg = document.createElement("img");
+        logoImg.src = bank.logo;
+        logoImg.alt = bank.code;
+        logoImg.className = "bank-logo-md";
+        logoImg.addEventListener("error", () => logoImg.remove());
+        leftDiv.appendChild(logoImg);
+      }
+
+      const metaDiv = document.createElement("div");
+      metaDiv.className = "account-meta";
+      metaDiv.innerHTML = `
+        <div class="account-title">
+          <span>${acc.label ? `${acc.label} • ` : ""}${bankName}</span>
+          ${isDefault ? `<span class="badge">Mặc định</span>` : ""}
         </div>
-        <div class="account-actions">
-          ${!isDefault ? `<button type="button" class="btn btn-secondary btn-default">Đặt mặc định</button>` : ""}
-          <button type="button" class="btn btn-secondary btn-edit">Sửa</button>
-          <button type="button" class="btn btn-danger btn-delete">Xóa</button>
-        </div>
+        <div class="account-sub">STK: <strong>${acc.accountNo}</strong> • ${displayOwner}</div>
       `;
+      leftDiv.appendChild(metaDiv);
+
+      const actionsDiv = document.createElement("div");
+      actionsDiv.className = "account-actions";
+      actionsDiv.innerHTML = `
+        ${!isDefault ? `<button type="button" class="btn btn-secondary btn-default">Đặt mặc định</button>` : ""}
+        <button type="button" class="btn btn-secondary btn-edit">Sửa</button>
+        <button type="button" class="btn btn-danger btn-delete">Xóa</button>
+      `;
+
+      item.appendChild(leftDiv);
+      item.appendChild(actionsDiv);
 
       const defaultBtn = item.querySelector(".btn-default");
       if (defaultBtn) {
@@ -108,16 +199,26 @@ document.addEventListener("DOMContentLoaded", async () => {
           settings.defaultAccountId = acc.id;
           await saveSettings({ defaultAccountId: settings.defaultAccountId });
           renderAccountList();
+          updateTemplatePreview();
           showToast("Đã đặt làm tài khoản mặc định!");
         });
       }
 
       item.querySelector(".btn-edit").addEventListener("click", () => {
         editingAccountId.value = acc.id;
-        bankSelect.value = acc.bankId;
+        bankDropdown.setValue(acc.bankId || acc.bankBin, false);
         accountNoInput.value = acc.accountNo;
-        accountNameInput.value = acc.accountName;
         labelInput.value = acc.label || "";
+        manualAccountNameInput.value = sanitizeAccountName(acc.accountName);
+        manualNameWrap.classList.add("hidden");
+
+        if (sanitizeAccountName(acc.accountName)) {
+          lookupController.setPresetResult(acc.accountName);
+          toggleManualNameBtn.classList.remove("hidden");
+        } else {
+          lookupController.triggerImmediate();
+        }
+
         formTitle.textContent = "Chỉnh sửa tài khoản";
         cancelEditBtn.classList.remove("hidden");
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -133,6 +234,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           defaultAccountId: settings.defaultAccountId
         });
         renderAccountList();
+        updateTemplatePreview();
         showToast("Đã xóa tài khoản!");
       });
 
@@ -144,63 +246,96 @@ document.addEventListener("DOMContentLoaded", async () => {
     e.preventDefault();
     formError.classList.add("hidden");
 
-    const bankId = bankSelect.value;
-    const accountNo = accountNoInput.value.trim();
-    const accountName = accountNameInput.value.trim().toUpperCase();
+    const bank = bankDropdown.getBank();
+    const accountNo = accountNoInput.value.replace(/\D/g, "").trim();
     const label = labelInput.value.trim();
 
-    if (!accountNo || !/^\d+$/.test(accountNo)) {
-      formError.textContent = "Số tài khoản không được để trống và chỉ được chứa chữ số.";
+    if (!bank) {
+      formError.textContent = "Vui lòng chọn ngân hàng.";
       formError.classList.remove("hidden");
       return;
     }
 
-    if (!accountName) {
-      formError.textContent = "Vui lòng nhập tên chủ tài khoản.";
+    if (!accountNo || accountNo.length < 6 || accountNo.length > 19) {
+      formError.textContent = "Số tài khoản phải từ 6 đến 19 chữ số.";
       formError.classList.remove("hidden");
       return;
     }
 
-    const editId = editingAccountId.value;
-    if (editId) {
-      settings.accounts = settings.accounts.map((acc) =>
-        acc.id === editId ? { ...acc, bankId, accountNo, accountName, label } : acc
-      );
-    } else {
-      const newAcc = {
-        id: `acc_${Date.now()}`,
-        bankId,
-        accountNo,
-        accountName,
-        label
-      };
-      settings.accounts.push(newAcc);
-      if (!settings.defaultAccountId) {
-        settings.defaultAccountId = newAcc.id;
+    saveAccountBtn.disabled = true;
+    saveAccountBtn.textContent = "Đang lưu...";
+
+    try {
+      let state = lookupController.getState();
+      if (state.status === "idle" || state.status === "loading") {
+        state = await lookupController.triggerImmediate();
       }
+
+      const manualVal = !manualNameWrap.classList.contains("hidden")
+        ? sanitizeAccountName(manualAccountNameInput.value)
+        : "";
+
+      const resolvedName =
+        manualVal || (state.status === "found" ? sanitizeAccountName(state.accountName) : "");
+
+      const editId = editingAccountId.value;
+      if (editId) {
+        settings.accounts = settings.accounts.map((acc) =>
+          acc.id === editId
+            ? {
+                ...acc,
+                bankId: bank.code,
+                bankBin: bank.bin,
+                accountNo,
+                accountName: resolvedName,
+                label
+              }
+            : acc
+        );
+      } else {
+        const newAcc = {
+          id: `acc_${Date.now()}`,
+          bankId: bank.code,
+          bankBin: bank.bin,
+          accountNo,
+          accountName: resolvedName,
+          label
+        };
+        settings.accounts.push(newAcc);
+        if (!settings.defaultAccountId) {
+          settings.defaultAccountId = newAcc.id;
+        }
+      }
+
+      await saveSettings({
+        accounts: settings.accounts,
+        defaultAccountId: settings.defaultAccountId
+      });
+
+      resetForm();
+      renderAccountList();
+      updateTemplatePreview();
+      showToast("Đã lưu tài khoản!");
+    } finally {
+      saveAccountBtn.disabled = false;
+      saveAccountBtn.textContent = "💾 Lưu tài khoản";
     }
-
-    await saveSettings({
-      accounts: settings.accounts,
-      defaultAccountId: settings.defaultAccountId
-    });
-
-    resetForm();
-    renderAccountList();
-    showToast("Đã lưu tài khoản!");
   });
 
   // Cài đặt chung & xem trước mẫu QR
   function updateTemplatePreview() {
-    const sampleAcc = settings.accounts[0] || {
-      bankId: "VCB",
-      accountNo: "0123456789",
-      accountName: "NGUYEN VAN A"
-    };
+    const defaultAcc =
+      settings.accounts.find((a) => a.id === settings.defaultAccountId) ||
+      settings.accounts[0] || {
+        bankId: "VCB",
+        accountNo: "0123456789",
+        accountName: "NGUYEN VAN A"
+      };
+    const bank = getBankById(defaultAcc.bankId) || getBankById(defaultAcc.bankBin);
     templatePreviewImg.src = buildVietQRUrl({
-      bankId: sampleAcc.bankId,
-      accountNo: sampleAcc.accountNo,
-      accountName: sampleAcc.accountName,
+      bankId: bank ? bank.code : defaultAcc.bankId,
+      accountNo: defaultAcc.accountNo,
+      accountName: defaultAcc.accountName,
       amount: 100000,
       content: defaultContentInput.value || "Chuyen khoan",
       template: templateSelect.value
@@ -220,7 +355,64 @@ document.addEventListener("DOMContentLoaded", async () => {
       defaultContent: settings.defaultContent,
       qrTemplate: settings.qrTemplate
     });
+    updateTemplatePreview();
     showToast("Đã lưu cài đặt chung!");
+  });
+
+  // Nạp cấu hình API nâng cao
+  const cfg = settings.lookupConfig || {};
+  cassoAppIdInput.value = cfg.cassoAppId || "";
+  cassoAppSecretInput.value = cfg.cassoAppSecret || "";
+  vietqrClientIdInput.value = cfg.vietqrClientId || "";
+  vietqrApiKeyInput.value = cfg.vietqrApiKey || "";
+  bankLookupKeyInput.value = cfg.bankLookupApiKey || "";
+  bankLookupSecretInput.value = cfg.bankLookupApiSecret || "";
+  customProxyUrlInput.value = cfg.customProxyUrl || "";
+  customProxyTokenInput.value = cfg.customProxyToken || "";
+
+  async function persistLookupConfig() {
+    const lookupConfig = {
+      cassoAppId: cassoAppIdInput.value.trim(),
+      cassoAppSecret: cassoAppSecretInput.value.trim(),
+      vietqrClientId: vietqrClientIdInput.value.trim(),
+      vietqrApiKey: vietqrApiKeyInput.value.trim(),
+      bankLookupApiKey: bankLookupKeyInput.value.trim(),
+      bankLookupApiSecret: bankLookupSecretInput.value.trim(),
+      customProxyUrl: customProxyUrlInput.value.trim(),
+      customProxyToken: customProxyTokenInput.value.trim()
+    };
+    settings.lookupConfig = lookupConfig;
+    await saveSettings({ lookupConfig });
+  }
+
+  saveApiConfigBtn.addEventListener("click", async () => {
+    await persistLookupConfig();
+    showToast("Đã lưu cấu hình API tra cứu!");
+  });
+
+  testApiLookupBtn.addEventListener("click", async () => {
+    await persistLookupConfig();
+    testApiLookupBtn.disabled = true;
+    apiTestResult.classList.remove("hidden");
+    apiTestResult.style.color = "var(--primary)";
+    apiTestResult.textContent = "⏳ Đang kiểm tra kết nối API tra cứu (VietinBank - 113366668888)...";
+
+    const res = await requestAccountLookup({
+      scopeKey: "options-api-test",
+      requestId: Date.now(),
+      bin: "970415",
+      bankCode: "ICB",
+      accountNumber: "113366668888"
+    });
+
+    testApiLookupBtn.disabled = false;
+    if (res?.ok && res.accountName && res.accountName !== UNAVAILABLE_ACCOUNT_TEXT) {
+      apiTestResult.style.color = "var(--success)";
+      apiTestResult.textContent = `✅ Thành công (${res.provider || "default"}): ${res.accountName}`;
+    } else {
+      apiTestResult.style.color = "var(--danger)";
+      apiTestResult.textContent = `⚠️ Kết quả: ${UNAVAILABLE_ACCOUNT_TEXT}`;
+    }
   });
 
   renderAccountList();
