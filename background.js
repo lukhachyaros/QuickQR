@@ -13,11 +13,11 @@ const BANKS_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 giờ
 const REQUEST_TIMEOUT_MS = 8000;
 const UNAVAILABLE_TEXT = "Không khả dụng";
 
-// Public Starter Key chính thức từ tài liệu Casso Open Platform (PayKit Lookup)
-// Dùng làm fallback mặc định để chạy ngay lập tức khi người dùng chưa cấu hình key riêng.
+// Official Public Starter Credentials documented by Casso Open Platform (vietqr.io / casso.vn)
+// for out-of-the-box PayKit Account Lookup before switching to a private app key.
 const CASSO_PUBLIC_STARTER = {
-  appId: "trial-app_3c1e7aa6dabfbc3b9e51517e",
-  appSecret: "sec_JNc1O6gF313FJOiG6IfejyTcVkc7G3xI"
+  id: "trial-app_3c1e7aa6dabfbc3b9e51517e",
+  key: "sec_JNc1O6gF313FJOiG6IfejyTcVkc7G3xI"
 };
 
 // Quản lý AbortController theo từng vùng giao diện (popup / options / test)
@@ -89,6 +89,7 @@ function getLookupConfig() {
   return new Promise((resolve) => {
     chrome.storage.sync.get(
       {
+        enableAutoLookup: true,
         lookupConfig: {
           cassoAppId: "",
           cassoAppSecret: "",
@@ -101,7 +102,10 @@ function getLookupConfig() {
         }
       },
       (items) => {
-        resolve(items.lookupConfig || {});
+        resolve({
+          enableAutoLookup: items.enableAutoLookup !== false,
+          ...(items.lookupConfig || {})
+        });
       }
     );
   });
@@ -456,8 +460,8 @@ async function cassoPaykitAdapter({ bin, accountNumber, config, signal }) {
   return await callCassoPaykitWithCredentials({
     bin,
     accountNumber,
-    appId: CASSO_PUBLIC_STARTER.appId,
-    appSecret: CASSO_PUBLIC_STARTER.appSecret,
+    appId: CASSO_PUBLIC_STARTER.id,
+    appSecret: CASSO_PUBLIC_STARTER.key,
     providerLabel: "casso-starter",
     signal
   });
@@ -479,6 +483,11 @@ async function lookupAccountName(bin, accountNumber, bankCode = "", signal) {
     return { ok: false, accountName: UNAVAILABLE_TEXT, reason: "INVALID_INPUT" };
   }
 
+  const config = await getLookupConfig();
+  if (!config.enableAutoLookup) {
+    return { ok: false, accountName: UNAVAILABLE_TEXT, reason: "DISABLED_BY_USER" };
+  }
+
   // Kiểm tra cache kết quả tra cứu gần đây
   const lookupKey = `${cleanBin}:${cleanAccount}`;
   const cachedHit = accountLookupCache.get(lookupKey);
@@ -490,7 +499,6 @@ async function lookupAccountName(bin, accountNumber, bankCode = "", signal) {
     };
   }
 
-  const config = await getLookupConfig();
   const adapters = [
     customProxyAdapter,
     vietqrLegacyAdapter,

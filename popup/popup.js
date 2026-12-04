@@ -438,13 +438,28 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     const amounts = calculateSplitAmounts(total, people, roundUp);
     const payers = paidByMe ? amounts.slice(1) : amounts;
-    const summaryText = payers
-      .map((amt, idx) => `Người ${idx + 1}: <strong>${formatVND(amt)}đ</strong>`)
-      .join(" • ");
 
-    splitSummary.innerHTML = paidByMe
-      ? `Phần của bạn: <strong>${formatVND(amounts[0])}đ</strong> (đã trừ)<br/>Cần thu (${payers.length} người): ${summaryText}`
-      : `Chia ${people} người: ${summaryText}`;
+    splitSummary.textContent = "";
+    if (paidByMe) {
+      const myLine = document.createElement("div");
+      myLine.append("Phần của bạn: ");
+      const myStrong = document.createElement("strong");
+      myStrong.textContent = `${formatVND(amounts[0])}đ`;
+      myLine.appendChild(myStrong);
+      myLine.append(" (đã trừ)");
+      splitSummary.appendChild(myLine);
+    }
+
+    const detailLine = document.createElement("div");
+    detailLine.append(paidByMe ? `Cần thu (${payers.length} người): ` : `Chia ${people} người: `);
+    payers.forEach((amt, idx) => {
+      if (idx > 0) detailLine.append(" • ");
+      detailLine.append(`Người ${idx + 1}: `);
+      const st = document.createElement("strong");
+      st.textContent = `${formatVND(amt)}đ`;
+      detailLine.appendChild(st);
+    });
+    splitSummary.appendChild(detailLine);
     splitSummary.classList.remove("hidden");
 
     return payers;
@@ -494,17 +509,39 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       const item = document.createElement("div");
       item.className = "split-item";
-      item.innerHTML = `
-        <img src="${qrUrl}" alt="QR ${personLabel}" />
-        <div class="split-item-meta">
-          <div class="split-item-title">Người ${idx + 1}</div>
-          <div class="split-item-amount">${formatVND(amount)} đ</div>
-          <div class="split-item-content" title="${note}">${note}</div>
-        </div>
-        <button type="button" class="btn btn-secondary split-copy-btn">Copy QR</button>
-      `;
 
-      const copyBtn = item.querySelector(".split-copy-btn");
+      const qrThumb = document.createElement("img");
+      qrThumb.src = qrUrl;
+      qrThumb.alt = `QR ${personLabel}`;
+
+      const meta = document.createElement("div");
+      meta.className = "split-item-meta";
+
+      const titleEl = document.createElement("div");
+      titleEl.className = "split-item-title";
+      titleEl.textContent = `Người ${idx + 1}`;
+
+      const amountEl = document.createElement("div");
+      amountEl.className = "split-item-amount";
+      amountEl.textContent = `${formatVND(amount)} đ`;
+
+      const contentEl = document.createElement("div");
+      contentEl.className = "split-item-content";
+      contentEl.title = note;
+      contentEl.textContent = note;
+
+      meta.appendChild(titleEl);
+      meta.appendChild(amountEl);
+      meta.appendChild(contentEl);
+
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "btn btn-secondary split-copy-btn";
+      copyBtn.textContent = "Copy QR";
+
+      item.appendChild(qrThumb);
+      item.appendChild(meta);
+      item.appendChild(copyBtn);
       copyBtn.addEventListener("click", async () => {
         copyBtn.disabled = true;
         try {

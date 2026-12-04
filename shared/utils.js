@@ -11,6 +11,7 @@ const DEFAULT_SETTINGS = {
   defaultAccountId: "",
   defaultContent: "",
   qrTemplate: "compact2",
+  enableAutoLookup: true,
   lookupConfig: {
     cassoAppId: "",
     cassoAppSecret: "",
@@ -305,6 +306,7 @@ function loadSettings() {
         defaultAccountId: items.defaultAccountId || "",
         defaultContent: items.defaultContent || "",
         qrTemplate: items.qrTemplate || "compact2",
+        enableAutoLookup: items.enableAutoLookup !== false,
         lookupConfig: {
           ...DEFAULT_SETTINGS.lookupConfig,
           ...(items.lookupConfig || {})
@@ -407,9 +409,15 @@ function bindAccountLookupController({
     currentAccountName = status === "found" ? text : status === "unavailable" ? UNAVAILABLE_ACCOUNT_TEXT : "";
 
     statusTextEl.className = "lookup-result-value";
+    statusTextEl.textContent = "";
     if (status === "loading") {
       statusTextEl.classList.add("is-loading");
-      statusTextEl.innerHTML = `<span class="lookup-spinner"></span><span>Đang kiểm tra tên chủ tài khoản...</span>`;
+      const spinner = document.createElement("span");
+      spinner.className = "lookup-spinner";
+      const label = document.createElement("span");
+      label.textContent = "Đang kiểm tra tên chủ tài khoản...";
+      statusTextEl.appendChild(spinner);
+      statusTextEl.appendChild(label);
     } else if (status === "found") {
       statusTextEl.classList.add("is-found");
       statusTextEl.textContent = text;

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — QuickQR Bank</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a;
+        --card: #1e293b;
+        --text: #f8fafc;
+        --muted: #cbd5e1;
+        --border: #334155;
+        --primary: #60a5fa;
+      }
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      padding: 36px 16px;
+    }
+    .wrap {
+      max-width: 780px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px 28px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+    }
+    h1 { font-size: 26px; margin-bottom: 6px; }
+    .updated { color: var(--muted); font-size: 14px; margin-bottom: 24px; }
+    h2 { font-size: 18px; margin: 24px 0 10px; color: var(--primary); }
+    p, li { font-size: 15px; color: var(--text); margin-bottom: 10px; }
+    ul { padding-left: 22px; margin-bottom: 12px; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: rgba(148, 163, 184, 0.18);
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 13.5px;
+    }
+    .divider {
+      border: 0;
+      border-top: 1px solid var(--border);
+      margin: 28px 0;
+    }
+    a { color: var(--primary); }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>Privacy Policy — QuickQR Bank</h1>
+    <p class="updated">Effective Date / Ngày hiệu lực: December 4, 2026</p>
+
+    <h2>1. Overview (Tổng quan)</h2>
+    <p>
+      <strong>QuickQR Bank</strong> is a Chrome Extension that helps users generate Vietnamese bank transfer QR codes (VietQR standard), verify recipient account holder names via NAPAS/VietQR gateways, and split bills quickly.
+    </p>
+    <p>
+      <strong>We do NOT operate any backend tracking servers, and we do NOT collect, store, track, share, or sell any personal or financial user data.</strong>
+    </p>
+    <p>
+      <strong>QuickQR Bank</strong> là tiện ích mở rộng giúp tạo nhanh mã QR chuyển khoản ngân hàng Việt Nam (VietQR), tra cứu tên người thụ hưởng và chia tiền nhóm. Chúng tôi <strong>không</strong> có máy chủ thu thập dữ liệu riêng và <strong>không</strong> lưu trữ, theo dõi hay bán bất kỳ thông tin cá nhân hoặc tài chính nào của người dùng.
+    </p>
+
+    <h2>2. Data Stored Locally (Dữ liệu lưu cục bộ trên trình duyệt)</h2>
+    <p>
+      All configurations—including saved bank accounts (bank code, account number, account holder name, custom label), default transfer content, QR template preferences, and optional API keys—are stored exclusively inside your own browser via Chrome's built-in <code>chrome.storage.sync</code> and <code>chrome.storage.local</code> APIs.
+    </p>
+
+    <h2>3. Network Requests &amp; Third-Party Services (Kết nối bên thứ ba khi thao tác)</h2>
+    <p>When you actively generate a QR code or look up an account number, your browser communicates directly over HTTPS only with:</p>
+    <ul>
+      <li><code>https://api.vietqr.io/v2/banks</code>: Retrieves the public list of Vietnamese banks and BIN codes.</li>
+      <li><code>https://img.vietqr.io/*</code>: Renders the VietQR image based on the bank, account number, amount, and note you entered.</li>
+      <li><code>https://openapi.casso.vn/*</code> &amp; <code>https://api.vietqr.io/v2/lookup</code> (and optional <code>https://api.banklookup.net/*</code> if configured by you): Sends the bank BIN and account number solely to verify the recipient's account holder name. You can turn off automatic account name lookup at any time in the extension's Settings page.</li>
+    </ul>
+
+    <h2>4. Permissions Justification (Giải thích quyền truy cập)</h2>
+    <ul>
+      <li><strong><code>storage</code></strong>: Saves your bank account presets, preferences, and cached public bank list in your browser.</li>
+      <li><strong><code>clipboardWrite</code></strong>: Copies the rendered QR card PNG image or transfer text to your clipboard only when you click Copy.</li>
+      <li><strong><code>host_permissions</code></strong>: Allows fetching QR images onto HTML5 Canvas for clipboard copying and performing account name lookup without CORS errors.</li>
+    </ul>
+
+    <h2>5. Limited Use Disclosure (Cam kết sử dụng dữ liệu giới hạn)</h2>
+    <ul>
+      <li>We do not collect web browsing history, page content, cookies, or analytics.</li>
+      <li>We do not sell or transfer user data to third parties outside of the core user-initiated QR &amp; account lookup functions.</li>
+      <li>We do not use user data for advertising, creditworthiness, or lending purposes.</li>
+    </ul>
+
+    <hr class="divider" />
+    <p>
+      Contact &amp; Support: <a href="https://github.com/lukhachyaros/QuickQR/issues" target="_blank" rel="noopener noreferrer">https://github.com/lukhachyaros/QuickQR/issues</a>
+    </p>
+  </main>
+</body>
+</html>

@@ -26,6 +26,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const accountCount = document.getElementById("accountCount");
 
   const defaultContentInput = document.getElementById("defaultContentInput");
+  const enableAutoLookupCheckbox = document.getElementById("enableAutoLookupCheckbox");
   const templateSelect = document.getElementById("templateSelect");
   const templatePreviewImg = document.getElementById("templatePreviewImg");
   const saveGeneralBtn = document.getElementById("saveGeneralBtn");
@@ -146,7 +147,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     accountList.innerHTML = "";
 
     if (!settings.accounts.length) {
-      accountList.innerHTML = `<p class="account-sub">Chưa có tài khoản nào. Hãy chọn ngân hàng và nhập số tài khoản ở trên.</p>`;
+      const emptyP = document.createElement("p");
+      emptyP.className = "account-sub";
+      emptyP.textContent = "Chưa có tài khoản nào. Hãy chọn ngân hàng và nhập số tài khoản ở trên.";
+      accountList.appendChild(emptyP);
       return;
     }
 
@@ -173,27 +177,59 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       const metaDiv = document.createElement("div");
       metaDiv.className = "account-meta";
-      metaDiv.innerHTML = `
-        <div class="account-title">
-          <span>${acc.label ? `${acc.label} • ` : ""}${bankName}</span>
-          ${isDefault ? `<span class="badge">Mặc định</span>` : ""}
-        </div>
-        <div class="account-sub">STK: <strong>${acc.accountNo}</strong> • ${displayOwner}</div>
-      `;
+
+      const titleDiv = document.createElement("div");
+      titleDiv.className = "account-title";
+      const titleSpan = document.createElement("span");
+      titleSpan.textContent = `${acc.label ? `${acc.label} • ` : ""}${bankName}`;
+      titleDiv.appendChild(titleSpan);
+      if (isDefault) {
+        const badgeSpan = document.createElement("span");
+        badgeSpan.className = "badge";
+        badgeSpan.textContent = "Mặc định";
+        titleDiv.appendChild(badgeSpan);
+      }
+
+      const subDiv = document.createElement("div");
+      subDiv.className = "account-sub";
+      subDiv.append("STK: ");
+      const stkStrong = document.createElement("strong");
+      stkStrong.textContent = acc.accountNo;
+      subDiv.appendChild(stkStrong);
+      subDiv.append(` • ${displayOwner}`);
+
+      metaDiv.appendChild(titleDiv);
+      metaDiv.appendChild(subDiv);
       leftDiv.appendChild(metaDiv);
 
       const actionsDiv = document.createElement("div");
       actionsDiv.className = "account-actions";
-      actionsDiv.innerHTML = `
-        ${!isDefault ? `<button type="button" class="btn btn-secondary btn-default">Đặt mặc định</button>` : ""}
-        <button type="button" class="btn btn-secondary btn-edit">Sửa</button>
-        <button type="button" class="btn btn-danger btn-delete">Xóa</button>
-      `;
+
+      let defaultBtn = null;
+      if (!isDefault) {
+        defaultBtn = document.createElement("button");
+        defaultBtn.type = "button";
+        defaultBtn.className = "btn btn-secondary btn-default";
+        defaultBtn.textContent = "Đặt mặc định";
+        actionsDiv.appendChild(defaultBtn);
+      }
+
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn btn-secondary btn-edit";
+      editBtn.textContent = "Sửa";
+
+      const deleteBtn = document.createElement("button");
+      deleteBtn.type = "button";
+      deleteBtn.className = "btn btn-danger btn-delete";
+      deleteBtn.textContent = "Xóa";
+
+      actionsDiv.appendChild(editBtn);
+      actionsDiv.appendChild(deleteBtn);
 
       item.appendChild(leftDiv);
       item.appendChild(actionsDiv);
 
-      const defaultBtn = item.querySelector(".btn-default");
       if (defaultBtn) {
         defaultBtn.addEventListener("click", async () => {
           settings.defaultAccountId = acc.id;
@@ -204,7 +240,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
       }
 
-      item.querySelector(".btn-edit").addEventListener("click", () => {
+      editBtn.addEventListener("click", () => {
         editingAccountId.value = acc.id;
         bankDropdown.setValue(acc.bankId || acc.bankBin, false);
         accountNoInput.value = acc.accountNo;
@@ -224,7 +260,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         window.scrollTo({ top: 0, behavior: "smooth" });
       });
 
-      item.querySelector(".btn-delete").addEventListener("click", async () => {
+      deleteBtn.addEventListener("click", async () => {
         settings.accounts = settings.accounts.filter((a) => a.id !== acc.id);
         if (settings.defaultAccountId === acc.id) {
           settings.defaultAccountId = settings.accounts[0]?.id || "";
@@ -343,6 +379,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   defaultContentInput.value = settings.defaultContent || "";
+  enableAutoLookupCheckbox.checked = settings.enableAutoLookup !== false;
   templateSelect.value = settings.qrTemplate || "compact2";
   templateSelect.addEventListener("change", updateTemplatePreview);
   updateTemplatePreview();
@@ -350,9 +387,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   saveGeneralBtn.addEventListener("click", async () => {
     settings.defaultContent = sanitizeTransferContent(defaultContentInput.value, 50);
     defaultContentInput.value = settings.defaultContent;
+    settings.enableAutoLookup = enableAutoLookupCheckbox.checked;
     settings.qrTemplate = templateSelect.value;
     await saveSettings({
       defaultContent: settings.defaultContent,
+      enableAutoLookup: settings.enableAutoLookup,
       qrTemplate: settings.qrTemplate
     });
     updateTemplatePreview();
@@ -381,6 +420,21 @@ document.addEventListener("DOMContentLoaded", async () => {
       customProxyUrl: customProxyUrlInput.value.trim(),
       customProxyToken: customProxyTokenInput.value.trim()
     };
+
+    // Xin optional_host_permissions nếu người dùng cấu hình BankLookup API
+    if (lookupConfig.bankLookupApiKey && lookupConfig.bankLookupApiSecret && chrome.permissions?.request) {
+      try {
+        await new Promise((resolve) => {
+          chrome.permissions.request(
+            { origins: ["https://api.banklookup.net/*"] },
+            () => resolve()
+          );
+        });
+      } catch (_e) {
+        // Bỏ qua nếu trình duyệt không hỗ trợ
+      }
+    }
+
     settings.lookupConfig = lookupConfig;
     await saveSettings({ lookupConfig });
   }
